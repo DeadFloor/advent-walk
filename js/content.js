@@ -1,5 +1,5 @@
 // Reflection questions, headings and prompts are copied exactly from the walk document
-// (Advent_Prayer_Walk_2026). Scripture is full RSV-CE text as supplied by Steve.
+// (Advent_Prayer_Walk_2026). Scripture is full RSV-CE text as supplied by the organiser.
 // Do not retype or paraphrase: run the content check instead.
 
 export const TITLE = 'Following the Star';
@@ -65,13 +65,13 @@ export const GROUPS = {
 
 export const CHAPEL_SILENCE = 'Please keep silent in the Adoration Chapel, as others will be praying there. Phones on silent too.';
 export const HOME_INVITE = 'Walk home in silence, as a sign that meeting Jesus changes our path.';
-// Main closing text on the CANA page (supplied by Steve; replaces the document's closing line).
+// Main closing text on the CANA page (supplied by the organiser; replaces the document's closing line).
 export const CLOSING = 'Share in small groups anything that stood out from the prayer walk. Enjoy the refreshments and have a blessed time!';
 
 // ===================================================================================
 // TRANSIT VERSES: one per walking stretch, shown under "Onward to ..." on the map screen.
 // Index 0 = the way to St Joseph's, 1 = to Sts Peter & Paul, 2 = to the Cathedral, 3 = the way home.
-// RSV-CE text as supplied by Steve (not in the walk document); the content check asserts it verbatim.
+// RSV-CE text as supplied by the organiser (not in the walk document); the content check asserts it verbatim.
 // To change a verse, edit only its `text` on its own line.
 // ===================================================================================
 export const TRANSIT_VERSES = [
