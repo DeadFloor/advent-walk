@@ -319,8 +319,7 @@ function stopView(id, q, { revisit }) {
   const last = q === n - 1;
   const go = k => { if (revisit) state.revisit.q = k; else state.q = k; save(); render(); };
   const next = last
-    ? (revisit ? btn('Back to the walk', 'gold', exitRevisit, { id: 'revisit-done' })
-      : atChapel ? btn('Go in to adore', 'rose', goAdore, { id: 'adore-btn' }) : btn('Walk on \u25b8', 'gold', walkOn, { id: 'walkon-btn' }))
+    ? (revisit ? btn('Back to the walk', 'gold', exitRevisit, { id: 'revisit-done' }) : btn('Walk on \u25b8', 'gold', walkOn, { id: 'walkon-btn' }))
     : btn('Next \u25b8', 'gold', () => go(q + 1), { id: 'next-btn' });
   const back = btn('\u25c2 Back', 'ghost', () => go(q - 1), { disabled: q === 0, id: 'back-btn' });
   return [
@@ -329,19 +328,31 @@ function stopView(id, q, { revisit }) {
         h('div', {}, h('div', { class: 'where' }, `Stop ${STOP_NO[id]} \u00b7 ${st.name}`),
           h('h2', { class: 'qhead' }, g.title))),
       atChapel ? null : h('p', { class: 'intro' }, g.intro)),
-    atChapel ? h('div', { class: 'panel word' }, h('div', { class: 'label' }, C.STEPS[2].name), verseEl(C.STEPS[2].verse), h('p', { class: 'intro' }, g.intro)) : null,
+    atChapel ? h('div', { class: 'panel word' }, h('div', { class: 'label' }, C.STEPS[2].name), verseEl(C.STEPS[2].verse)) : null,
     h('div', { class: 'panel' },
       h('div', { class: 'qcount' }, h('span', {}, `Question ${q + 1} of ${n}`)),
       qEl),
     Q.verse ? h('div', { class: 'panel word' }, verseEl(Q.verse)) : null,
-    last && atChapel && !revisit ? h('div', { class: 'panel gold' }, h('p', { class: 'word-line', style: 'margin:0' }, C.CHAPEL_SILENCE)) : null,
     h('div', { class: 'pager' }, back, next),
   ];
 }
 
 function renderStop() {
   const id = stopAt(state.target).id;
+  if (id === 'CGS') { renderDoor(); return; }
   put(topbar(), ...stopView(id, state.q, { revisit: false }), journal(id));
+}
+
+// The Cathedral arrival page: a calm preparation only. The questions, verses and notes are inside the chapel.
+function renderDoor() {
+  const st = stopById('CGS');
+  put(topbar(),
+    h('div', { class: 'panel purple door', id: 'door' },
+      h('div', { class: 'stop-head' }, S.spriteCanvas(S.CATHEDRAL, 4),
+        h('div', { class: 'where' }, `Stop 3 \u00b7 ${st.name}`)),
+      h('h2', { class: 'door-head', id: 'door-head' }, C.DOOR.heading),
+      h('ol', { class: 'door-steps', id: 'door-steps' }, C.DOOR.steps.map(t => h('li', {}, t))),
+      btn('Go into the chapel', 'gold block', goAdore, { id: 'chapel-btn' })));
 }
 
 // ---- revisiting an earlier stop (does not unlock anything or move the walk) ----
@@ -400,10 +411,18 @@ function updateRevisitPrompt() {
     btn(`Go to ${next.short}`, 'rose small', exitRevisit, { id: 'revisit-go-next' }));
 }
 
-function journal(id) {
+function noteBox(id) {
   const ta = h('textarea', { id: 'journal-' + id, 'aria-label': 'My private notes for this stop', placeholder: 'A word, a line, a prayer\u2026' });
   ta.value = notes[id] || '';
   ta.addEventListener('input', () => { notes[id] = ta.value; saveNotes(); });
+  return ta;
+}
+function quietVerse(ref) {
+  const v = C.VERSES[ref];
+  return h('blockquote', { class: 'quiet-verse' }, v.text, h('cite', {}, v.ref));
+}
+function journal(id) {
+  const ta = noteBox(id);
   const d = h('details', { class: 'panel journal' }, h('summary', {}, 'My notes'), ta,
     h('p', { class: 'hint' }, 'Saved only on this phone. Clear them from the menu.'));
   if (notes[id]) d.open = true;
@@ -419,10 +438,15 @@ function renderAdore() {
   drawChapel(ctx, 0, REDUCED);
   if (!REDUCED) timers.push(setInterval(() => { if (document.hidden) return; f++; drawChapel(ctx, f, false); }, 520));
 
-  const qs = h('div', { class: 'quiet-q', id: 'quiet-qs' }, h('ol', {}, g.questions.map(Q => {
-    const c = Q.text.indexOf(': ');
-    return h('li', {}, h('span', { class: 'qlabel' }, Q.text.slice(0, c) + ': '), Q.text.slice(c + 2));
-  })));
+  const qs = h('div', { class: 'quiet-q', id: 'quiet-qs' },
+    h('h3', { class: 'quiet-head' }, g.title),
+    h('div', { class: 'quiet-step' }, h('div', { class: 'label' }, C.STEPS[2].name), quietVerse(C.STEPS[2].verse)),
+    h('ol', {}, g.questions.map(Q => {
+      const c = Q.text.indexOf(': ');
+      return h('li', {}, h('span', { class: 'qlabel' }, Q.text.slice(0, c) + ': '), Q.text.slice(c + 2), Q.verse ? quietVerse(Q.verse) : null);
+    })),
+    h('div', { class: 'quiet-notes' }, h('label', { class: 'refl-note-label', for: 'journal-CGS' }, 'My notes'), noteBox('CGS'),
+      h('p', { class: 'hint' }, 'Saved only on this phone.')));
   qs.hidden = !showQuietQs;
   const screen = h('div', { class: 'quiet-screen' + (showQuietQs ? ' open' : ''), id: 'quiet' });
   const toggle = h('button', { type: 'button', class: 'tapzone', id: 'quiet-toggle', onclick: () => {
@@ -531,7 +555,7 @@ function arrive(manual = false) {
 }
 
 function walkOn() { state.target += 1; state.q = 0; state.phase = 'walk'; save(); render(); }
-function goAdore() { state.phase = 'adore'; showQuietQs = false; save(); render(); }
+function goAdore() { state.phase = 'adore'; state.q = 0; showQuietQs = false; save(); render(); }
 
 function confirmRestart() {
   confirmBox('Restart the walk?', 'This takes you back to the start. Your notes stay unless you clear them.', 'Restart walk', () => {

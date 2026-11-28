@@ -195,6 +195,23 @@ body.quiet #app { max-width: 560px; padding: 0; }
 .quiet-q ol { padding-left: 1.3em; margin: 0; }
 .quiet-q li { margin: 0 0 12px; }
 .quiet-q .qlabel { color: #ffd98a; font-weight: 700; }
+.quiet-head { font-family: var(--read); font-weight: 700; font-size: 22px; line-height: 1.25; color: #f0d9a8; margin: 0 0 12px; text-align: center; }
+.quiet-step { margin: 0 0 16px; }
+.quiet-step .label { color: #d3b886; margin-bottom: 4px; }
+.quiet-verse { margin: 8px 0 0; padding: 8px 12px; border-left: 4px solid #8a6a36; background: #160e08; color: #ecd6aa; font-family: var(--read); font-size: 18px; line-height: 1.45; }
+.quiet-verse cite { display: block; font-style: normal; font-weight: 700; color: #ffd98a; font-size: 17px; margin-top: 4px; }
+.quiet-notes { margin-top: 6px; }
+.quiet-notes textarea { width: 100%; min-height: 130px; resize: vertical; font: 18px/1.4 var(--read); color: #ecd6aa; background: #160e08; border: 0; padding: 10px; box-shadow: inset 0 0 0 3px #6a4f2a; border-radius: 0; }
+.quiet-notes textarea::placeholder { color: #b89c6e; }
+.quiet-notes textarea:focus { outline: 3px dashed #f0d9a8; outline-offset: 2px; }
+.quiet-notes .refl-note-label { color: #d3b886; display: block; margin-bottom: 4px; }
+.quiet-notes .hint { font-size: 14px; color: #c0a574; margin: 6px 0 0; }
+/* ---------- Cathedral arrival (door) page ---------- */
+.door-head { font-size: clamp(24px, 7vw, 30px); color: var(--gold); margin: 10px 0 8px; }
+.door-steps { list-style: none; counter-reset: s; margin: 0 0 8px; padding: 0; }
+.door-steps li { counter-increment: s; font-family: var(--read); font-size: 19px; line-height: 1.35; color: var(--cream); display: flex; gap: 12px; align-items: center; min-height: 44px; padding: 5px 0; }
+.door-steps li::before { content: counter(s); flex: 0 0 28px; height: 28px; display: flex; align-items: center; justify-content: center; background: var(--purple); color: var(--cream); font-family: var(--pixel); font-size: 16px; box-shadow: 0 0 0 3px var(--ink); }
+.door .btn.block { margin-top: 12px; }
 .quiet-panel .leave { --bg: #24170d; --hi: #3a2a18; --sh: #150d06; --fg: #e3caa0; --b: #000; font-size: 16px; flex: 0 0 auto; }
 
 @media (min-width: 700px) {

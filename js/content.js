@@ -77,3 +77,19 @@ export const TRANSIT_VERSES = [
   { ref: 'Isaiah 60:3',    text: 'And nations shall come to your light, and kings to the brightness of your rising.' },
   { ref: 'Micah 5:2',      text: 'But you, O Bethlehem Ephrathah, who are little to be among the clans of Judah, from you shall come forth for me one who is to be ruler in Israel, whose origin is from of old, from ancient days.' },
 ];
+
+// ===================================================================================
+// CATHEDRAL DOOR PAGE (before going into the chapel): a short, warm preparation. Own wording,
+// no Scripture, no prayer text, no timings. The Group 3 questions and their verses live on the
+// silent Adoration page. To change a step, edit only its line.
+// ===================================================================================
+export const DOOR = {
+  heading: 'Prepare your heart to meet Jesus',
+  steps: [
+    'Silence your phone and dim your screen',
+    'Walk in quietly',
+    'Genuflect to Jesus in the Blessed Sacrament',
+    'Settle in and take a few slow breaths',
+    'Simply rest in His presence',
+  ],
+};
