@@ -6,12 +6,14 @@ import { distanceM, snapToPath, pathLength, pointAlong, shouldArrive, ARRIVE_RAD
 import * as S from './sprites.js';
 import { MAP_W, MAP_H, project, drawBase, drawMagi, drawHere } from './map.js';
 import { CW, CH, drawChapel } from './chapel.js';
-import { gather as gatherReflections, toPlainText as plainReflections } from './reflections.js';
+import { gather as gatherReflections, toPlainText as plainReflections, appendAfterthought } from './reflections.js';
+import { drawTransit, TH } from './transit.js';
 
 const VERSION = self.APP_VERSION || '0.0.0';
+// Each screen starts at the top; the browser must not restore an old scroll position on reload.
+try { history.scrollRestoration = 'manual'; } catch {}
 const KEY = 'fts-state-v1';
 const NOTES_KEY = 'fts-notes-v1';
-const REFLECT_MIN = 6;   // reflection cue at each of the first two stops
 const params = new URLSearchParams(location.search);
 const DEMO = params.get('demo') === '1';
 const DEMO_SPEED = Math.max(1, Number(params.get('speed')) || 25); // metres per second
@@ -22,9 +24,15 @@ const STRETCH_NAMES = ['The way to St Joseph\u2019s', 'The way to Sts Peter & Pa
 const TAGS = ['CANA', 'St Joseph\u2019s', 'Sts Peter & Paul', 'Cathedral'];
 const TAG_POS = ['above', 'above', 'below', 'below'];
 const STOP_NO = { SJVS: 1, SPP: 2, CGS: 3 };
+const MAP_KEY = 'fts-map-open';
+const mapOpen = () => { try { return localStorage.getItem(MAP_KEY) === '1'; } catch { return false; } };
+const WALK_IDS = ['SJVS', 'SPP', 'CGS'];
+// stops the walker has already reached (and may look at again)
+const unlocked = id => { const k = WALK_IDS.indexOf(id); return k >= 0 && state.lit >= k + 1; };
+const stopById = id => STOPS.find(x => x.id === id);
 
 // ---------------------------------------------------------------- state
-const fresh = () => ({ phase: 'title', target: 1, q: 0, lit: 0, loc: null, stopStart: {}, adoreStart: null });
+const fresh = () => ({ phase: 'title', target: 1, q: 0, lit: 0, loc: null, revisit: null });
 function load() {
   try { return Object.assign(fresh(), JSON.parse(localStorage.getItem(KEY)) || {}); } catch { return fresh(); }
 }
@@ -80,7 +88,7 @@ function wreathRedraw(cv, lit, f) {
 }
 
 function topbar() {
-  const wr = wreathCanvas(state.lit, 2);
+  const wr = h('button', { type: 'button', class: 'wreath-btn', id: 'wreath-btn', 'aria-label': 'My stops: look at a stop again', onclick: openStops }, wreathCanvas(state.lit, 2));
   return h('div', { class: 'topbar' },
     h('div', { class: 'brand' }, C.TITLE),
     wr,
@@ -124,7 +132,8 @@ function render() {
   clearTimers();
   document.body.classList.toggle('quiet', state.phase === 'adore');
   app.replaceChildren(); app.classList.remove('walking');
-  ({ title: renderTitle, walk: renderWalk, stop: renderStop, adore: renderAdore, done: renderDone }[state.phase] || renderTitle)();
+  if (state.revisit && unlocked(state.revisit.id) && state.phase !== 'adore' && state.phase !== 'title') renderRevisit();
+  else { state.revisit = null; ({ title: renderTitle, walk: renderWalk, stop: renderStop, adore: renderAdore, done: renderDone }[state.phase] || renderTitle)(); }
   wakeLock(['walk', 'stop', 'adore'].includes(state.phase));
   window.scrollTo(0, 0);
 }
@@ -202,7 +211,31 @@ function renderWalk() {
     else el.style.top = ((p.y + 4) / MAP_H * 100) + '%';
     return el;
   });
-  const mapWrap = h('div', { class: 'map-wrap fit' }, base, layer, ...tags, h('div', { class: 'osm' }, '\u00a9 OpenStreetMap contributors'));
+  // reached stops can be tapped on the map to look at them again (nothing is unlocked or changed)
+  const hits = STOPS.map((s, k) => {
+    if (k === 0 || state.lit < k) return null;
+    const p = project(s.lat, s.lon);
+    const el = h('button', { type: 'button', class: 'map-hit', 'data-stop': s.id, 'aria-label': `Look at ${s.short} again`, onclick: () => startRevisit(s.id) });
+    el.style.left = (p.x / MAP_W * 100) + '%'; el.style.top = ((p.y - 4) / MAP_H * 100) + '%';
+    return el;
+  });
+  const mapWrap = h('div', { class: 'map-wrap fit', id: 'map-wrap' }, base, layer, ...tags, ...hits, h('div', { class: 'osm' }, '\u00a9 OpenStreetMap contributors'));
+  mapWrap.hidden = !mapOpen();
+  const mapToggle = btn(mapOpen() ? 'Hide map' : 'Show map', 'ghost small block', () => {
+    const open = mapWrap.hidden; mapWrap.hidden = !open; mapToggle.textContent = open ? 'Hide map' : 'Show map';
+    try { localStorage.setItem(MAP_KEY, open ? '1' : '0'); } catch {}
+    if (open) updateLive();
+  }, { id: 'map-toggle', 'aria-controls': 'map-wrap' });
+
+  // the three Magi walking: a dedicated animated strip (static with reduced motion, paused when hidden)
+  const aw = Math.max(150, Math.min(app.clientWidth || 360, 560) - 24 - 8);
+  const AW = Math.floor(aw / 3);
+  const anim = h('canvas', { class: 'px transit-canvas', id: 'transit-anim', width: AW, height: TH, role: 'img', 'aria-label': 'The three Magi walking at night under the gold star' });
+  anim.style.width = AW * 3 + 'px'; anim.style.height = TH * 3 + 'px';
+  const actx = anim.getContext('2d');
+  let tick = 0;
+  drawTransit(actx, AW, 0);
+  if (!REDUCED) timers.push(setInterval(() => { if (document.hidden) return; tick++; drawTransit(actx, AW, tick); }, 140));
 
   const icon = S.spriteCanvas(home ? S.CANA : t === 3 ? S.CATHEDRAL : S.CHURCH, 3);
   const meta = h('div', { class: 'meta' });
@@ -218,13 +251,15 @@ function renderWalk() {
     step.verse ? verseEl(step.verse) : h('p', { class: 'word-line' }, step.word),
     home ? h('p', { class: 'word-line', style: 'margin-top:10px' }, C.HOME_INVITE) : null);
 
-  // Everything the walker needs sits above the fold: headline, verse, map with the Magi,
-  // distance/ETA and the We're here button. Secondary lines come after and scroll.
+  // Everything the walker needs sits above the fold: headline, verse, the walking Magi,
+  // distance/ETA and the We're here button. The map is one tap away ("Show map").
   put(topbar(),
     h('h2', { class: 'onward', id: 'onward' }, 'Onward to ' + st.short),
     h('div', { class: 'transit-verse', id: 'transit-verse' },
       h('blockquote', { class: 'tv-text' }, C.TRANSIT_VERSES[i].text, h('cite', {}, C.TRANSIT_VERSES[i].ref))),
-    mapWrap, strip,
+    h('div', { class: 'transit-anim' }, anim),
+    strip, mapToggle, mapWrap,
+    state.lit > 0 ? h('p', { class: 'map-hint' }, 'Tap a church you have reached, here or under \u201cMy stops\u201d, to look at it again.') : null,
     word,
     h('div', { class: 'stage' }, `${t === 4 ? 'Home by another way' : `${t - 1} of 3 stops reached`} \u00b7 ${STRETCH_NAMES[i]}`),
     gpsLine,
@@ -271,53 +306,98 @@ function updateLive() {
   live.gpsLine.replaceChildren(dot, h('span', {}, msg));
 }
 
-function renderStop() {
-  const st = stopAt(state.target), id = st.id, g = C.GROUPS[id], n = g.questions.length;
-  const q = Math.min(state.q, n - 1), Q = g.questions[q];
-  const atChapel = id === 'CGS';
+// One stop's card: verses and questions, one per screen. Used for the walk and for revisiting.
+function stopView(id, q, { revisit }) {
+  const st = stopById(id), g = C.GROUPS[id], n = g.questions.length;
+  q = Math.min(q, n - 1);
+  const Q = g.questions[q], atChapel = id === 'CGS';
   const icon = S.spriteCanvas(atChapel ? S.CATHEDRAL : S.CHURCH, 4);
   const colon = Q.text.indexOf(': ');
   const qEl = h('p', { class: 'question', id: 'question' },
     h('span', { class: 'qlabel' }, Q.text.slice(0, colon)),
     Q.text.slice(colon + 2));
-
-  // reflection cue (not a countdown to anything; never moves on by itself)
-  let timerEl = null;
-  if (!atChapel) {
-    const start = state.stopStart[id] || Date.now();
-    const fill = h('div', { class: 'fill' }), txt = h('span', {}), bar = h('div', { class: 'bar' }, fill);
-    timerEl = h('div', { class: 'timer', role: 'timer', 'aria-label': 'Reflection time' }, txt, bar);
-    const tick = () => {
-      const left = Math.max(0, REFLECT_MIN * 60 - (Date.now() - start) / 1000);
-      const mm = Math.floor(left / 60), ss = Math.floor(left % 60);
-      fill.style.width = (100 * (1 - left / (REFLECT_MIN * 60))) + '%';
-      if (left <= 0) { timerEl.classList.add('done'); txt.textContent = `${REFLECT_MIN} min of quiet \u00b7 walk on when ready`; }
-      else txt.textContent = `${mm}:${String(ss).padStart(2, '0')}`;
-    };
-    tick(); timers.push(setInterval(tick, 1000));
-  }
-
   const last = q === n - 1;
+  const go = k => { if (revisit) state.revisit.q = k; else state.q = k; save(); render(); };
   const next = last
-    ? (atChapel ? btn('Go in to adore', 'rose', goAdore, { id: 'adore-btn' }) : btn('Walk on \u25b8', 'gold', walkOn, { id: 'walkon-btn' }))
-    : btn('Next \u25b8', 'gold', () => { state.q = q + 1; save(); render(); }, { id: 'next-btn' });
-  const back = btn('\u25c2 Back', 'ghost', () => { state.q = q - 1; save(); render(); }, { disabled: q === 0 });
-
-  put(topbar(),
+    ? (revisit ? btn('Back to the walk', 'gold', exitRevisit, { id: 'revisit-done' })
+      : atChapel ? btn('Go in to adore', 'rose', goAdore, { id: 'adore-btn' }) : btn('Walk on \u25b8', 'gold', walkOn, { id: 'walkon-btn' }))
+    : btn('Next \u25b8', 'gold', () => go(q + 1), { id: 'next-btn' });
+  const back = btn('\u25c2 Back', 'ghost', () => go(q - 1), { disabled: q === 0, id: 'back-btn' });
+  return [
     h('div', { class: 'panel purple' },
       h('div', { class: 'stop-head' }, icon,
         h('div', {}, h('div', { class: 'where' }, `Stop ${STOP_NO[id]} \u00b7 ${st.name}`),
-          h('h2', {}, g.title))),
+          h('h2', { class: 'qhead' }, g.title))),
       atChapel ? null : h('p', { class: 'intro' }, g.intro)),
     atChapel ? h('div', { class: 'panel word' }, h('div', { class: 'label' }, C.STEPS[2].name), verseEl(C.STEPS[2].verse), h('p', { class: 'intro' }, g.intro)) : null,
-    timerEl ? h('div', { class: 'panel' }, timerEl) : null,
     h('div', { class: 'panel' },
-      h('div', { class: 'qcount' }, h('span', {}, `Question ${q + 1} of ${n}`), h('span', { class: 'muted' }, g.heading.split(':')[0])),
+      h('div', { class: 'qcount' }, h('span', {}, `Question ${q + 1} of ${n}`)),
       qEl),
     Q.verse ? h('div', { class: 'panel word' }, verseEl(Q.verse)) : null,
-    last && atChapel ? h('div', { class: 'panel gold' }, h('p', { class: 'word-line', style: 'margin:0' }, C.CHAPEL_SILENCE)) : null,
+    last && atChapel && !revisit ? h('div', { class: 'panel gold' }, h('p', { class: 'word-line', style: 'margin:0' }, C.CHAPEL_SILENCE)) : null,
     h('div', { class: 'pager' }, back, next),
-    journal(id));
+  ];
+}
+
+function renderStop() {
+  const id = stopAt(state.target).id;
+  put(topbar(), ...stopView(id, state.q, { revisit: false }), journal(id));
+}
+
+// ---- revisiting an earlier stop (does not unlock anything or move the walk) ----
+let revisitArrived = false;
+const DRAFT_KEY = 'fts-drafts-v1';
+let drafts = (() => { try { return JSON.parse(localStorage.getItem(DRAFT_KEY)) || {}; } catch { return {}; } })();
+const saveDrafts = () => { try { localStorage.setItem(DRAFT_KEY, JSON.stringify(drafts)); } catch {} };
+
+function startRevisit(id) {
+  if (!unlocked(id)) return;
+  closeModal();
+  revisitArrived = false;
+  state.revisit = { id, q: 0 }; save(); render();
+}
+function addAfterthought(id) {
+  const text = (drafts[id] || '').trim();
+  if (!text) return false;
+  notes[id] = appendAfterthought(notes[id], text); saveNotes();
+  delete drafts[id]; saveDrafts();
+  return true;
+}
+function exitRevisit() {
+  const r = state.revisit; if (r) addAfterthought(r.id); // never lose a typed afterthought
+  const arrived = revisitArrived; revisitArrived = false;
+  state.revisit = null; save(); render();
+  if (arrived && state.phase === 'walk') arrive();
+}
+function renderRevisit() {
+  const id = state.revisit.id, st = stopById(id);
+  const existing = (notes[id] || '').trim() ? notes[id] : '';
+  const ta = h('textarea', { id: 'afterthought-' + id, 'aria-label': 'Add an afterthought to my notes for this stop', placeholder: 'An afterthought\u2026' });
+  ta.value = drafts[id] || '';
+  ta.addEventListener('input', () => { drafts[id] = ta.value; saveDrafts(); });
+  const add = btn('Add to my notes', 'gold block', () => { if (addAfterthought(id)) render(); }, { id: 'add-after-btn' });
+  put(topbar(),
+    h('div', { class: 'panel gold revisit-banner', id: 'revisit-banner' },
+      h('div', { class: 'label' }, 'Revisiting'),
+      h('div', { class: 'revisit-name' }, st.name),
+      h('p', { class: 'muted small-note' }, 'Your place in the walk has not changed.'),
+      btn('Back to the walk', 'gold small', exitRevisit, { id: 'revisit-back-top' }),
+      h('div', { id: 'revisit-prompt', class: 'revisit-prompt', role: 'status', 'aria-live': 'polite' })),
+    ...stopView(id, state.revisit.q, { revisit: true }),
+    h('div', { class: 'panel journal-revisit' },
+      h('h3', {}, 'My notes'),
+      existing ? h('div', { class: 'refl-note', id: 'notes-so-far' }, existing) : h('p', { class: 'muted' }, 'Nothing written for this stop yet.'),
+      h('div', { class: 'refl-note-label', style: 'margin-top:12px' }, 'Add an afterthought'),
+      ta, add,
+      h('p', { class: 'hint' }, 'It is added below your notes. Nothing already written is changed. Saved only on this phone.')));
+  updateRevisitPrompt();
+}
+function updateRevisitPrompt() {
+  const el = document.getElementById('revisit-prompt'); if (!el) return;
+  if (!revisitArrived) { el.replaceChildren(); return; }
+  const next = stopAt(state.target);
+  el.replaceChildren(h('p', { class: 'word-line' }, `It looks like you have reached ${next.short}. Finish here, then tap \u201cBack to the walk\u201d to open it.`),
+    btn(`Go to ${next.short}`, 'rose small', exitRevisit, { id: 'revisit-go-next' }));
 }
 
 function journal(id) {
@@ -388,7 +468,7 @@ function reflectionsPanel() {
     h('h2', {}, 'My reflections'),
     items.map(e => h('section', { class: 'refl-stop', 'data-stop': e.id },
       h('h3', {}, e.name),
-      h('div', { class: 'label' }, e.group.heading),
+      h('div', { class: 'refl-title' }, e.group.title),
       h('ol', { class: 'refl-qs' }, e.group.questions.map(q => h('li', {}, q.text))),
       h('div', { class: 'refl-note-label' }, 'My notes'),
       h('div', { class: 'refl-note' }, e.note))),
@@ -417,7 +497,7 @@ function askLocation() {
 }
 
 function begin() {
-  Object.assign(state, { phase: 'walk', target: 1, q: 0, lit: 0, stopStart: {}, adoreStart: null });
+  Object.assign(state, { phase: 'walk', target: 1, q: 0, lit: 0, revisit: null });
   save(); render();
 }
 
@@ -431,7 +511,7 @@ function arrive(manual = false) {
   const t = state.target, st = stopAt(t);
   state.lit = Math.max(state.lit, t);
   if (t === 4) state.phase = 'done';
-  else { state.phase = 'stop'; state.q = 0; state.stopStart[st.id] = Date.now(); }
+  else { state.phase = 'stop'; state.q = 0; }
   save();
   try { navigator.vibrate && navigator.vibrate(70); } catch {}
   // the star travels to the church, then the stop opens
@@ -459,9 +539,24 @@ function confirmRestart() {
   }, true);
 }
 
+function openStops() {
+  const rows = WALK_IDS.map(id => {
+    const st = stopById(id), ok = unlocked(id);
+    return h('button', { type: 'button', class: 'btn ghost block stop-row', id: 'stops-' + id, disabled: !ok, onclick: () => startRevisit(id) },
+      h('span', { class: 'stop-row-name' }, `${STOP_NO[id]}. ${st.short}`),
+      h('span', { class: 'stop-row-state' }, ok ? 'Look again' : 'Locked until you arrive'));
+  });
+  modal(h('div', {},
+    h('h2', {}, 'My stops'),
+    h('p', { class: 'muted' }, 'Look at a stop you have reached, with its verses and questions, and add an afterthought. This does not change your place in the walk.'),
+    ...rows,
+    btn('Close', 'gold', closeModal, { id: 'stops-close' })));
+}
+
 function openMenu() {
   modal(h('div', {},
     h('h2', {}, 'Menu'),
+    btn('My stops', 'ghost', () => { closeModal(); openStops(); }, { id: 'menu-stops' }),
     btn('Restart walk', 'ghost', () => { closeModal(); confirmRestart(); }, { id: 'menu-restart' }),
     btn('Clear my notes', 'ghost', () => { closeModal(); confirmBox('Clear my notes?', 'This deletes all your notes from this phone.', 'Clear my notes', () => { notes = {}; try { localStorage.removeItem(NOTES_KEY); } catch {} render(); }, true); }, { id: 'menu-clear' }),
     h('p', { class: 'muted' }, 'Location is used only on this phone to open each stop, and is never sent anywhere. Your place in the walk and your notes are kept only on this phone. There is no sound.'),
@@ -489,8 +584,10 @@ let watchId = null;
 function onFix(p) {
   fix = { lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy };
   gpsStatus = 'on';
-  if (state.phase === 'walk' && shouldArrive(fix, stopAt(state.target))) arrive();
-  else updateLive();
+  if (state.phase === 'walk' && shouldArrive(fix, stopAt(state.target))) {
+    if (state.revisit) { if (!revisitArrived) { revisitArrived = true; updateRevisitPrompt(); } }
+    else arrive();
+  } else updateLive();
 }
 function startGeo() {
   if (DEMO) { startDemo(); return; }

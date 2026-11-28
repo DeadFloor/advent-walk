@@ -17,9 +17,18 @@ export function toPlainText(notes) {
   if (!items.length) return '';
   const out = ['My reflections: Following the Star', ''];
   for (const e of items) {
-    out.push(e.name, e.group.heading);
+    out.push(e.name, e.group.title);
     e.group.questions.forEach((q, i) => out.push(`${i + 1}. ${q.text}`));
     out.push('', 'My notes:', e.note.replace(/\s+$/, ''), '', '');
   }
   return out.join('\n').replace(/\n+$/, '\n');
+}
+
+// Appends an afterthought to an existing note without ever losing what was there.
+export const AFTERTHOUGHT_SEPARATOR = '\n\n\u2014 Afterthought \u2014\n';
+export function appendAfterthought(note, text) {
+  const add = (text || '').trim();
+  if (!add) return note || '';
+  const had = note || '';
+  return had.trim() ? had + AFTERTHOUGHT_SEPARATOR + add : add;
 }

@@ -3,7 +3,7 @@ importScripts('version.js');
 const CACHE = 'following-the-star-' + self.APP_VERSION;
 const ASSETS = [
   './', 'index.html', 'styles.css', 'version.js', 'manifest.webmanifest',
-  'js/app.js', 'js/chapel.js', 'js/content.js', 'js/geo.js', 'js/map.js', 'js/reflections.js', 'js/route-data.js', 'js/sprites.js',
+  'js/app.js', 'js/chapel.js', 'js/content.js', 'js/geo.js', 'js/map.js', 'js/reflections.js', 'js/route-data.js', 'js/sprites.js', 'js/transit.js',
   'fonts/PixelifySans.woff2', 'fonts/Atkinson-Regular.woff2', 'fonts/Atkinson-Bold.woff2', 'fonts/Atkinson-Italic.woff2',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png',
 ];

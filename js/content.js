@@ -28,7 +28,6 @@ export const STEPS = [
 
 export const GROUPS = {
   SJVS: {
-    heading: 'Group 1: What is God saying to me?',
     title: 'What is God saying to me?',
     where: 'Stop 1, St Joseph\u2019s Church (SJVS)',
     intro: 'Listening first, like the Magi looking up at the star.',
@@ -39,7 +38,6 @@ export const GROUPS = {
     ],
   },
   SPP: {
-    heading: 'Group 2: What can I offer to God?',
     title: 'What can I offer to God?',
     where: 'Stop 2, Church of Sts Peter & Paul (SPP)',
     intro: 'Gold, frankincense and myrrh: no gift is too small, and no wrapping paper needed.',
@@ -50,7 +48,6 @@ export const GROUPS = {
     ],
   },
   CGS: {
-    heading: 'Group 3: What is God trying to change in me?',
     title: 'What is God trying to change in me?',
     where: 'Stop 3, Cathedral Adoration Chapel (CGS)',
     intro: 'Read at the chapel door, then held in silent Adoration. We share what stood out at CANA.',

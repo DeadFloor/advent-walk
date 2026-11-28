@@ -88,25 +88,29 @@ const BODY = [
   '.OOOOOOOOO.',
   '.OoOOOOOoO.',
 ];
-const FEET = [['..KK...KK..'], ['...KK.KK...']];
+// Walk cycle feet: stride, passing, opposite stride, passing
+const FEET = [['..KK...KK..'], ['....KKK....'], ['...KK.KK...'], ['....KKK....']];
 
 function magus(head, robe, robeShade, gift, giftShade, skin, smoke) {
-  return [0, 1].map(f => {
+  return [0, 1, 2, 3].map(f => {
     const rows = [...HEAD[head], ...BODY, ...FEET[f]].map(r => r
       .replace(/O/g, robe).replace(/o/g, robeShade)
       .replace(/X/g, gift).replace(/x/g, giftShade).replace(/s/g, skin));
     if (smoke) { // a wisp of incense above the censer, drifting
-      rows[7] = rows[7].slice(0, f ? 6 : 5) + 'Y' + rows[7].slice(f ? 7 : 6);
+      rows[7] = rows[7].slice(0, f % 2 ? 6 : 5) + 'Y' + rows[7].slice(f % 2 ? 7 : 6);
     }
     return rows;
   });
 }
 // gold (crown), frankincense (turban, censer with smoke), myrrh (tall hat, jar)
-export const MAGI = [
+// MAGI_WALK[i] is a 4-frame walk cycle (stride, passing, stride, passing) for Magus i.
+export const MAGI_WALK = [
   magus('crown', 'P', 'p', 'G', 'g', 's'),
   magus('turban', 'R', 'r', 'Y', 'W', 'm', true),
   magus('tall', 'T', 't', 'B', 'A', 'd'),
 ];
+// Two-frame version (stride / opposite stride) used on the title screen.
+export const MAGI = MAGI_WALK.map(f => [f[0], f[2]]);
 
 // Tiny Magi for the map (5 x 7), two frames each
 function mini(head, robe, gift, skin) {

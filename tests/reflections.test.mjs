@@ -18,3 +18,14 @@ test('plain text has stop name, questions, then notes with line breaks kept', ()
   assert.ok(t.indexOf('line two') < t.indexOf('Cathedral of the Good Shepherd'));
   assert.ok(!t.includes('Sts Peter'));
 });
+
+import { appendAfterthought, AFTERTHOUGHT_SEPARATOR } from '../js/reflections.js';
+test('afterthought is appended below the existing note and nothing is lost', () => {
+  const old = 'first thought\n  with spacing  ';
+  const out = appendAfterthought(old, '  later thought ');
+  assert.ok(out.startsWith(old));
+  assert.equal(out, old + AFTERTHOUGHT_SEPARATOR + 'later thought');
+  assert.equal(appendAfterthought('', 'only'), 'only');
+  assert.equal(appendAfterthought('keep', '   '), 'keep');
+  assert.equal(appendAfterthought(undefined, 'x'), 'x');
+});
