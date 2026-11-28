@@ -5,17 +5,19 @@ import { STOPS, STRETCHES } from './route-data.js';
 import { distanceM, snapToPath, pathLength, pointAlong, shouldArrive, ARRIVE_RADIUS_M } from './geo.js';
 import * as S from './sprites.js';
 import { MAP_W, MAP_H, project, drawBase, drawMagi, drawHere } from './map.js';
+import { CW, CH, drawChapel } from './chapel.js';
+import { gather as gatherReflections, toPlainText as plainReflections } from './reflections.js';
 
 const VERSION = self.APP_VERSION || '0.0.0';
 const KEY = 'fts-state-v1';
 const NOTES_KEY = 'fts-notes-v1';
 const REFLECT_MIN = 6;   // reflection cue at each of the first two stops
-const ADORE_MIN = 15;    // silent Adoration
 const params = new URLSearchParams(location.search);
 const DEMO = params.get('demo') === '1';
 const DEMO_SPEED = Math.max(1, Number(params.get('speed')) || 25); // metres per second
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+// (kept for screen-reader map label)
 const STRETCH_NAMES = ['The way to St Joseph\u2019s', 'The way to Sts Peter & Paul', 'The way to the Cathedral', 'The way home'];
 const TAGS = ['CANA', 'St Joseph\u2019s', 'Sts Peter & Paul', 'Cathedral'];
 const TAG_POS = ['above', 'above', 'below', 'below'];
@@ -121,7 +123,7 @@ function clearTimers() { timers.forEach(clearInterval); timers = []; live = null
 function render() {
   clearTimers();
   document.body.classList.toggle('quiet', state.phase === 'adore');
-  app.replaceChildren();
+  app.replaceChildren(); app.classList.remove('walking');
   ({ title: renderTitle, walk: renderWalk, stop: renderStop, adore: renderAdore, done: renderDone }[state.phase] || renderTitle)();
   wakeLock(['walk', 'stop', 'adore'].includes(state.phase));
   window.scrollTo(0, 0);
@@ -200,7 +202,7 @@ function renderWalk() {
     else el.style.top = ((p.y + 4) / MAP_H * 100) + '%';
     return el;
   });
-  const mapWrap = h('div', { class: 'map-wrap' }, base, layer, ...tags, h('div', { class: 'osm' }, '\u00a9 OpenStreetMap contributors'));
+  const mapWrap = h('div', { class: 'map-wrap fit' }, base, layer, ...tags, h('div', { class: 'osm' }, '\u00a9 OpenStreetMap contributors'));
 
   const icon = S.spriteCanvas(home ? S.CANA : t === 3 ? S.CATHEDRAL : S.CHURCH, 3);
   const meta = h('div', { class: 'meta' });
@@ -216,13 +218,19 @@ function renderWalk() {
     step.verse ? verseEl(step.verse) : h('p', { class: 'word-line' }, step.word),
     home ? h('p', { class: 'word-line', style: 'margin-top:10px' }, C.HOME_INVITE) : null);
 
+  // Everything the walker needs sits above the fold: headline, verse, map with the Magi,
+  // distance/ETA and the We're here button. Secondary lines come after and scroll.
   put(topbar(),
-    DEMO ? h('div', { class: 'demo' }, 'Demo mode \u00b7 simulated location') : null,
-    h('div', { class: 'stage' }, `${t === 4 ? 'Home by another way' : `${t - 1} of 3 stops reached`}`),
-    h('h2', { class: 'stretch-name' }, STRETCH_NAMES[i]),
-    mapWrap, strip, gpsLine,
+    h('h2', { class: 'onward', id: 'onward' }, 'Onward to ' + st.short),
+    h('div', { class: 'transit-verse', id: 'transit-verse' },
+      h('blockquote', { class: 'tv-text' }, C.TRANSIT_VERSES[i].text, h('cite', {}, C.TRANSIT_VERSES[i].ref))),
+    mapWrap, strip,
     word,
-    h('div', { class: 'here-wrap' }, btn('We\u2019re here', 'gold block', () => confirmHere(st), { id: 'here-btn' })));
+    h('div', { class: 'stage' }, `${t === 4 ? 'Home by another way' : `${t - 1} of 3 stops reached`} \u00b7 ${STRETCH_NAMES[i]}`),
+    gpsLine,
+    DEMO ? h('div', { class: 'demo' }, 'Demo mode \u00b7 simulated location') : null,
+    h('div', { class: 'here-wrap' }, h('div', { class: 'here-inner' }, btn('We\u2019re here', 'gold block', () => confirmHere(st), { id: 'here-btn' }))));
+  app.classList.add('walking');
 
   live = { layer, meta, gpsLine, t };
   updateLive();
@@ -324,36 +332,30 @@ function journal(id) {
 
 function renderAdore() {
   const g = C.GROUPS.CGS;
-  const DIM = { ...S.PAL, a: '#6a3d10', A: '#9a6420', G: '#b8873a', W: '#d1a866', K: '#120c06', C: '#4a3a28', c: '#30251a' };
-  const cv = h('canvas', { class: 'px', width: 5, height: 12, 'aria-hidden': 'true' });
-  cv.style.width = '30px'; cv.style.height = '72px';
-  const ctx = cv.getContext('2d');
-  const flick = () => { ctx.clearRect(0, 0, 5, 12); S.draw(ctx, S.candle(true, 'C', 'c', Math.random() < 0.5 ? 0 : 1), 0, 0, DIM); };
-  flick(); timers.push(setInterval(flick, 520));
-
-  const start = state.adoreStart || Date.now();
-  const time = h('div', { class: 'qtime', role: 'timer', 'aria-label': 'Adoration time' });
-  const tick = () => {
-    const left = Math.max(0, ADORE_MIN * 60 - (Date.now() - start) / 1000);
-    time.textContent = left > 0 ? `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}` : `${ADORE_MIN}:00 \u00b7 rest here`;
-    time.classList.toggle('done', left <= 0);
-  };
-  tick(); timers.push(setInterval(tick, 1000));
+  // pixel-art chapel scene: only the candles move. Static when reduced motion is on, paused when hidden.
+  const scene = h('canvas', { class: 'px chapel-canvas', id: 'chapel', width: CW, height: CH, role: 'img', 'aria-label': 'A quiet chapel: the Blessed Sacrament in a monstrance on the altar, with candles either side' });
+  const ctx = scene.getContext('2d');
+  let f = 0;
+  drawChapel(ctx, 0, REDUCED);
+  if (!REDUCED) timers.push(setInterval(() => { if (document.hidden) return; f++; drawChapel(ctx, f, false); }, 520));
 
   const qs = h('div', { class: 'quiet-q', id: 'quiet-qs' }, h('ol', {}, g.questions.map(Q => {
     const c = Q.text.indexOf(': ');
     return h('li', {}, h('span', { class: 'qlabel' }, Q.text.slice(0, c) + ': '), Q.text.slice(c + 2));
   })));
   qs.hidden = !showQuietQs;
-  const toggle = h('button', { type: 'button', class: 'tapzone', id: 'quiet-toggle', onclick: () => { showQuietQs = !showQuietQs; qs.hidden = !showQuietQs; toggle.textContent = showQuietQs ? 'Hide the questions' : 'Tap to see the questions'; } }, showQuietQs ? 'Hide the questions' : 'Tap to see the questions');
-
-  put(h('div', { class: 'quiet-screen', id: 'quiet' },
-    cv,
+  const screen = h('div', { class: 'quiet-screen' + (showQuietQs ? ' open' : ''), id: 'quiet' });
+  const toggle = h('button', { type: 'button', class: 'tapzone', id: 'quiet-toggle', onclick: () => {
+    showQuietQs = !showQuietQs; qs.hidden = !showQuietQs; screen.classList.toggle('open', showQuietQs);
+    toggle.textContent = showQuietQs ? 'Hide the questions' : 'Tap to see the questions';
+  } }, showQuietQs ? 'Hide the questions' : 'Tap to see the questions');
+  const panel = h('div', { class: 'quiet-panel', id: 'quiet-panel' },
     h('h2', {}, 'Silent Adoration'),
-    time,
     h('p', { class: 'qnote' }, g.title),
     toggle, qs,
-    btn('Leave the chapel', 'leave small', () => confirmBox('Leave the chapel?', 'Walk home by another way when your group is ready.', 'Walk home', () => { state.target = 4; state.phase = 'walk'; save(); render(); }, true), { id: 'leave-btn' })));
+    btn('Leave the chapel', 'leave small', () => confirmBox('Leave the chapel?', 'Walk home by another way when your group is ready.', 'Walk home', () => { state.target = 4; state.phase = 'walk'; save(); render(); }, true), { id: 'leave-btn' }));
+  screen.append(h('div', { class: 'chapel-scene' }, scene), panel);
+  put(screen);
 }
 
 function renderDone() {
@@ -361,17 +363,47 @@ function renderDone() {
   wr.classList.add('big-wreath');
   const fl = () => { frame++; wreathRedraw(wr, 4, frame); };
   timers.push(setInterval(fl, 500));
-  const list = ['SJVS', 'SPP', 'CGS'].filter(id => (notes[id] || '').trim());
   put(topbar(),
     h('div', { class: 'panel purple center', id: 'closing' },
       h('div', { class: 'label' }, C.STEPS[3].name),
       h('h2', {}, 'Back at CANA'),
       wr,
-      h('p', { class: 'word-line' }, C.CLOSING)),
+      h('p', { class: 'word-line', id: 'closing-text' }, C.CLOSING)),
     h('div', { class: 'panel word' }, verseEl('Mt 2:12')),
-    list.length ? h('div', { class: 'panel' }, h('h3', {}, 'My notes'), h('ul', { class: 'notes-list' },
-      list.map(id => h('li', {}, h('div', { class: 'who' }, STOPS.find(s => s.id === id).name), h('div', { class: 'txt' }, notes[id]))))) : null,
+    reflectionsPanel(),
     btn('Restart walk', 'ghost block', confirmRestart, { id: 'restart-btn' }));
+}
+
+// "My reflections": everything the participant wrote, in walk order. Read from this phone only.
+function reflectionsPanel() {
+  const items = gatherReflections(notes);
+  if (!items.length) return null; // nothing written: show nothing extra
+  const status = h('span', { class: 'copy-status', role: 'status', 'aria-live': 'polite' });
+  const copyBtn = btn('Copy my reflections', 'gold block', async () => {
+    const ok = await copyText(plainReflections(notes));
+    status.textContent = ok ? 'Copied' : 'Could not copy. Press and hold the text to copy it.';
+    clearTimeout(copyBtn._t); copyBtn._t = setTimeout(() => { status.textContent = ''; }, 2500);
+  }, { id: 'copy-btn' });
+  return h('div', { class: 'panel reflections', id: 'reflections' },
+    h('h2', {}, 'My reflections'),
+    items.map(e => h('section', { class: 'refl-stop', 'data-stop': e.id },
+      h('h3', {}, e.name),
+      h('div', { class: 'label' }, e.group.heading),
+      h('ol', { class: 'refl-qs' }, e.group.questions.map(q => h('li', {}, q.text))),
+      h('div', { class: 'refl-note-label' }, 'My notes'),
+      h('div', { class: 'refl-note' }, e.note))),
+    copyBtn, status);
+}
+
+async function copyText(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; }
+  } catch { /* fall through to the older method */ }
+  try {
+    const ta = h('textarea', { 'aria-hidden': 'true', readonly: true, style: 'position:fixed;top:0;left:0;opacity:0;font-size:16px' });
+    ta.value = text; document.body.append(ta); ta.focus(); ta.select(); ta.setSelectionRange(0, text.length);
+    const ok = document.execCommand('copy'); ta.remove(); return !!ok;
+  } catch { return false; }
 }
 
 // ---------------------------------------------------------------- actions
@@ -419,7 +451,7 @@ function arrive(manual = false) {
 }
 
 function walkOn() { state.target += 1; state.q = 0; state.phase = 'walk'; save(); render(); }
-function goAdore() { state.phase = 'adore'; state.adoreStart = Date.now(); showQuietQs = false; save(); render(); }
+function goAdore() { state.phase = 'adore'; showQuietQs = false; save(); render(); }
 
 function confirmRestart() {
   confirmBox('Restart the walk?', 'This takes you back to the start. Your notes stay unless you clear them.', 'Restart walk', () => {
@@ -517,6 +549,5 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 drawSky();
 addEventListener('resize', drawSky);
 setInterval(() => { if (state.phase !== 'adore' && document.visibilityState === 'visible') { drawSky(); } }, 900);
-if (state.phase === 'adore' && !state.adoreStart) state.adoreStart = Date.now();
 render();
 if (state.loc === 'yes') startGeo();

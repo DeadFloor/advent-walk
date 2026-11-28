@@ -10,7 +10,7 @@ Live: https://deadfloor.github.io/advent-walk/
 - Location is used only on the device to open each stop within about 40 m. It is never sent or stored.
   A "We're here" button always works instead.
 - Your place in the walk and any private notes are kept only in this browser's localStorage.
-- No sound anywhere.
+- No sound anywhere. The silent Adoration page is a pixel-art chapel (no timer); its only motion is candle flicker, and it is static with reduced motion.
 - `?demo=1` (optionally `&speed=25`, metres per second) simulates a walk along the route, for testing.
 
 ## Files
