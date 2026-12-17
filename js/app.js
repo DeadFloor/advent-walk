@@ -180,7 +180,7 @@ function renderTitle() {
     h('p', { class: 'tag' }, C.TAGLINE),
     h('div', { class: 'panel purple' },
       h('div', { class: 'date' }, 'Thu 17 Dec 2026'),
-      h('div', { class: 'gather' }, 'Gather ', h('b', {}, '7.30pm'), ' at CANA, 55 Waterloo St \u00b7 set off ', h('b', {}, '7.40pm'))),
+      h('div', { class: 'gather' }, 'Gather at CANA, 55 Waterloo St')),
     h('div', { class: 'panel word' },
       h('div', { class: 'label' }, C.STEPS[0].name),
       verseEl(C.STEPS[0].verse)),
@@ -295,9 +295,11 @@ function updateLive() {
   const m = magiPoint(), mp = project(m.lat, m.lon);
   if (fix) { const p = project(fix.lat, fix.lon); drawHere(ctx, p.x, p.y, frame); }
   drawMagi(ctx, mp.x, mp.y, frame);
-  const st = stopAt(live.t), str = stretchFor(live.t);
+  const st = stopAt(live.t);
   const d = fix ? Math.round(distanceM(fix, st) / 5) * 5 : null;
-  live.meta.textContent = (d != null ? `${d} m away \u00b7 ` : '') + `planned ${str.arrive}`;
+  // distance only (when location is on); no planned times are shown
+  live.meta.textContent = d != null ? `${d} m away` : '';
+  live.meta.hidden = d == null;
   const dot = h('span', { class: 'gps-dot ' + (gpsStatus === 'on' ? 'on' : gpsStatus === 'wait' ? 'wait' : '') });
   const msg = {
     on: DEMO ? 'Simulated location. It opens each stop within ' + ARRIVE_RADIUS_M + ' m.' : 'Location on. It stays on this phone and opens each stop when you arrive.',

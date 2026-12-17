@@ -7,7 +7,7 @@ import { STOPS, STRETCHES } from '../js/route-data.js';
 test('four stops and four stretches', () => {
   assert.deepEqual(STOPS.map(s => s.id), ['CANA', 'SJVS', 'SPP', 'CGS']);
   assert.equal(STRETCHES.length, 4);
-  assert.deepEqual(STRETCHES.map(s => s.arrive), ['7.44pm', '7.56pm', '8.07pm', '8.28pm']);
+  assert.ok(STRETCHES.every(s => !('arrive' in s)), 'no planned arrival times in the route data');
 });
 
 test('each stretch ends inside the arrival radius of its stop', () => {
