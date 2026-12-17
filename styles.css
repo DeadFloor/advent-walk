@@ -244,3 +244,8 @@ body.quiet #app { max-width: 560px; padding: 0; }
 .stop-row-name { font-family: var(--read); font-weight: 700; font-size: 19px; }
 .stop-row-state { font-family: var(--pixel); font-size: 14px; color: var(--gold); }
 .stop-row[disabled] .stop-row-state { color: var(--muted); }
+
+/* ---------- joining partway ---------- */
+#join-btn { margin-top: 10px; }
+.join-row .stop-row-state { white-space: nowrap; }
+.stop-row-state.skipped { color: var(--amber); }

@@ -28,11 +28,13 @@ const MAP_KEY = 'fts-map-open';
 const mapOpen = () => { try { return localStorage.getItem(MAP_KEY) === '1'; } catch { return false; } };
 const WALK_IDS = ['SJVS', 'SPP', 'CGS'];
 // stops the walker has already reached (and may look at again)
-const unlocked = id => { const k = WALK_IDS.indexOf(id); return k >= 0 && state.lit >= k + 1; };
+// skipped: stops before the place where someone joined partway. Not done, but can be looked at again.
+const skipped = id => Array.isArray(state.skipped) && state.skipped.includes(id);
+const unlocked = id => { const k = WALK_IDS.indexOf(id); return k >= 0 && (state.lit >= k + 1 || skipped(id)); };
 const stopById = id => STOPS.find(x => x.id === id);
 
 // ---------------------------------------------------------------- state
-const fresh = () => ({ phase: 'title', target: 1, q: 0, lit: 0, loc: null, revisit: null });
+const fresh = () => ({ phase: 'title', target: 1, q: 0, lit: 0, loc: null, revisit: null, skipped: [] });
 function load() {
   try { return Object.assign(fresh(), JSON.parse(localStorage.getItem(KEY)) || {}); } catch { return fresh(); }
 }
@@ -74,7 +76,7 @@ function wreathCanvas(lit, scale, frameNo = 0) {
   cv.style.width = W * scale + 'px'; cv.style.height = H * scale + 'px';
   const ctx = cv.getContext('2d');
   const wax = [['P', 'p'], ['P', 'p'], ['R', 'r'], ['P', 'p']];
-  wax.forEach(([w, s], i) => S.draw(ctx, S.candle(i < lit, w, s, (frameNo + i) % 2), 3 + i * 8, 1));
+  wax.forEach(([w, s], i) => S.draw(ctx, S.candle(i < lit && !skipped(WALK_IDS[i]), w, s, (frameNo + i) % 2), 3 + i * 8, 1));
   // evergreen garland with rose berries
   const g = ['..lLLlLLlLLLlLLlLLLlLLlLLLlLLlLLLlL..', '.lLLLLlLLLLLlLLLLLlLLLlLLLLLlLLLLLLl.', 'llLRLLLlLLRLLlLLLLRLlLLLLRLLlLLLRLLLl', '.lllLllllLlllllLllllLlllllLllllLllll.', '...lll..lll...lll...lll..lll..lll....'];
   S.draw(ctx, g, 0, 13);
@@ -84,7 +86,7 @@ function wreathRedraw(cv, lit, f) {
   const ctx = cv.getContext('2d');
   const wax = [['P', 'p'], ['P', 'p'], ['R', 'r'], ['P', 'p']];
   ctx.clearRect(0, 0, cv.width, 13);
-  wax.forEach(([w, s], i) => S.draw(ctx, S.candle(i < lit, w, s, (f + i) % 2), 3 + i * 8, 1));
+  wax.forEach(([w, s], i) => S.draw(ctx, S.candle(i < lit && !skipped(WALK_IDS[i]), w, s, (f + i) % 2), 3 + i * 8, 1));
 }
 
 function topbar() {
@@ -184,6 +186,7 @@ function renderTitle() {
       verseEl(C.STEPS[0].verse)),
     h('p', { class: 'setout' }, C.SET_OUT),
     btn(started ? 'Continue the walk' : 'Begin the walk', 'gold block', started ? () => { state.phase = state.phase === 'title' ? 'walk' : state.phase; save(); render(); } : askLocation),
+    btn('Joining partway?', 'ghost block', openJoinPicker, { id: 'join-btn' }),
     DEMO ? h('div', { class: 'demo' }, 'Demo mode \u00b7 simulated location') : null,
   ));
   timers.push(setInterval(() => { frame++; paint(); }, 450));
@@ -213,7 +216,7 @@ function renderWalk() {
   });
   // reached stops can be tapped on the map to look at them again (nothing is unlocked or changed)
   const hits = STOPS.map((s, k) => {
-    if (k === 0 || state.lit < k) return null;
+    if (k === 0 || (state.lit < k && !skipped(s.id))) return null;
     const p = project(s.lat, s.lon);
     const el = h('button', { type: 'button', class: 'map-hit', 'data-stop': s.id, 'aria-label': `Look at ${s.short} again`, onclick: () => startRevisit(s.id) });
     el.style.left = (p.x / MAP_W * 100) + '%'; el.style.top = ((p.y - 4) / MAP_H * 100) + '%';
@@ -521,7 +524,7 @@ function askLocation() {
 }
 
 function begin() {
-  Object.assign(state, { phase: 'walk', target: 1, q: 0, lit: 0, revisit: null });
+  Object.assign(state, { phase: 'walk', target: 1, q: 0, lit: 0, revisit: null, skipped: [] });
   save(); render();
 }
 
@@ -557,6 +560,40 @@ function arrive(manual = false) {
 function walkOn() { state.target += 1; state.q = 0; state.phase = 'walk'; save(); render(); }
 function goAdore() { state.phase = 'adore'; state.q = 0; showQuietQs = false; save(); render(); }
 
+// ---- joining partway: go straight to the stop page of the next destination ----
+// Destinations after the starting point, in route order: targets 1..3 are the church stops, 4 is back at CANA.
+const JOIN_TARGETS = [1, 2, 3, 4];
+const joinName = t => t === 4 ? 'Back to CANA' : stopAt(t).short;
+function openJoinPicker() {
+  const rows = JOIN_TARGETS.map(t => h('button', { type: 'button', class: 'btn ghost block stop-row join-row', id: 'join-' + t, onclick: () => confirmJoin(t) },
+    h('span', { class: 'stop-row-name' }, joinName(t)),
+    h('span', { class: 'stop-row-state' }, t === 4 ? 'Closing' : 'Stop ' + t)));
+  modal(h('div', { id: 'join-picker' },
+    h('h2', { id: 'join-head' }, 'Where are you heading next?'),
+    ...rows,
+    btn('Back', 'gold', closeModal, { id: 'join-back' })));
+}
+function confirmJoin(t) {
+  const hasProgress = state.phase !== 'title' || state.lit > 0;
+  const text = 'This opens that page now. Stops before it are marked as skipped; you can still look at them and add notes under \u201cMy stops\u201d. Your notes stay on this phone.'
+    + (hasProgress ? ' Your current place in the walk will change.' : '');
+  modal(h('div', { id: 'join-confirm' }, h('h2', {}, 'Go to ' + joinName(t) + '?'), h('p', {}, text),
+    btn('Yes, go to ' + joinName(t), 'gold', () => { closeModal(); joinAt(t); }, { id: 'join-yes' }),
+    btn('Back', 'ghost', openJoinPicker, { id: 'join-confirm-back' })));
+}
+function joinAt(t) {
+  // stops already reached on this phone stay reached; the others before the destination are skipped
+  const before = WALK_IDS.filter((id, k) => k + 1 < t);
+  const kept = Array.isArray(state.skipped) ? state.skipped : [];
+  const skippedNow = before.filter(id => state.lit < WALK_IDS.indexOf(id) + 1 || kept.includes(id));
+  Object.assign(state, {
+    phase: t === 4 ? 'done' : 'stop', target: t, q: 0, revisit: null,
+    lit: Math.max(state.lit, t), skipped: skippedNow,
+  });
+  showQuietQs = false;
+  save(); render();
+}
+
 function confirmRestart() {
   confirmBox('Restart the walk?', 'This takes you back to the start. Your notes stay unless you clear them.', 'Restart walk', () => {
     const loc = state.loc; state = fresh(); state.loc = loc; save(); render();
@@ -568,7 +605,7 @@ function openStops() {
     const st = stopById(id), ok = unlocked(id);
     return h('button', { type: 'button', class: 'btn ghost block stop-row', id: 'stops-' + id, disabled: !ok, onclick: () => startRevisit(id) },
       h('span', { class: 'stop-row-name' }, `${STOP_NO[id]}. ${st.short}`),
-      h('span', { class: 'stop-row-state' }, ok ? 'Look again' : 'Locked until you arrive'));
+      h('span', { class: 'stop-row-state' + (skipped(id) ? ' skipped' : '') }, skipped(id) ? 'Skipped \u00b7 look again' : ok ? 'Look again' : 'Locked until you arrive'));
   });
   modal(h('div', {},
     h('h2', {}, 'My stops'),
